@@ -1136,8 +1136,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
               activeSubTab={classWorkspaceSubTab}
               onChangeSubTab={(tab) => setClassWorkspaceSubTab(tab)}
               studentsCount={
-                state.enrollments.filter((e) => e.classId === selectedClass.id && e.status === 'ATIVA').length ||
-                state.students.length
+                state.enrollments.filter((e) => e.classId === selectedClass.id && e.status === 'ATIVA').length
               }
               onOpenNewExam={() => {
                 setExamClassId(selectedClass.id);
@@ -1156,8 +1155,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
               <ClassOverviewTab
                 selectedClass={selectedClass}
                 studentsCount={
-                  state.enrollments.filter((e) => e.classId === selectedClass.id && e.status === 'ATIVA').length ||
-                  state.students.length
+                  state.enrollments.filter((e) => e.classId === selectedClass.id && e.status === 'ATIVA').length
                 }
                 classAssessments={state.assessments.filter((a) => a.classId === selectedClass.id)}
                 classAssignments={state.assignments.filter((a) => a.classId === selectedClass.id)}
@@ -1243,15 +1241,9 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
             {classWorkspaceSubTab === 'notas' && (
               <ClassGradesTab
                 selectedClass={selectedClass}
-                students={
-                  state.students.filter((st) =>
-                    state.enrollments.some((e) => e.studentId === st.id && e.classId === selectedClass.id && e.status === 'ATIVA')
-                  ).length > 0
-                    ? state.students.filter((st) =>
-                        state.enrollments.some((e) => e.studentId === st.id && e.classId === selectedClass.id && e.status === 'ATIVA')
-                      )
-                    : state.students
-                }
+                students={state.students.filter((st) =>
+                  state.enrollments.some((e) => e.studentId === st.id && e.classId === selectedClass.id && e.status === 'ATIVA')
+                )}
                 assessments={state.assessments.filter((a) => a.classId === selectedClass.id)}
                 grades={state.grades}
                 assignments={state.assignments.filter((a) => a.classId === selectedClass.id)}
@@ -4837,10 +4829,9 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
               </h4>
 
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden max-h-80 overflow-y-auto">
-                {(state.enrollments.filter((e) => e.classId === selectedAssignmentForReview.classId && e.status === 'ATIVA').length > 0
-                  ? state.enrollments.filter((e) => e.classId === selectedAssignmentForReview.classId && e.status === 'ATIVA')
-                  : state.students
-                ).map((enrollment) => {
+                {state.enrollments
+                  .filter((e) => e.classId === selectedAssignmentForReview.classId && e.status === 'ATIVA')
+                  .map((enrollment) => {
                   const studentName = 'studentName' in enrollment ? enrollment.studentName : enrollment.name;
                   const studentId = 'studentId' in enrollment ? enrollment.studentId : enrollment.id;
                   const sub = state.submissions.find(

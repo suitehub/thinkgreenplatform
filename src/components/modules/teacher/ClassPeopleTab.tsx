@@ -51,8 +51,7 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
   // Filter students enrolled in this class
   const classStudents = students.filter((s) => classEnrollmentStudentIds.has(s.id));
 
-  // If none explicitly enrolled, fallback to all students or class sample
-  const displayedStudents = classStudents.length > 0 ? classStudents : students;
+  const displayedStudents = classStudents;
 
   // Compute stats per student (attendance % and average grade %)
   const enrichedStudents = React.useMemo(() => {
@@ -288,7 +287,11 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
           {filteredStudents.length === 0 && (
             <div className="py-12 text-center text-slate-400 space-y-1">
               <Users className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-xs font-medium">No student found for "{searchQuery}".</p>
+              <p className="text-xs font-medium">
+                {enrichedStudents.length === 0
+                  ? 'No students enrolled in this class yet.'
+                  : `No student found for "${searchQuery}".`}
+              </p>
             </div>
           )}
         </div>
