@@ -189,30 +189,29 @@ export const loadInitialState = (remote?: Partial<AppState> | null): AppState =>
   };
 };
 
+/** Last number issued in this browser session, to avoid reuse on quick consecutive registrations. */
+let lastIssuedStudentNumber = 0;
+
 /**
- * Generates a random, unique Student ID in the permanent STU00000 pattern.
- * The 5-digit number is random (10000-99999) and checked against every
- * student already registered, so two enrollments never share an ID.
+ * Generates the next sequential Student ID in the permanent STU00000 pattern.
+ * It starts from the highest RA already registered (plus one), never from a
+ * random number and never from a gap below the current highest number.
  */
-export const generateRandomStudentId = (existingStudents: Student[]): string => {
+export const generateNextStudentId = (existingStudents: Student[]): string => {
   const usedNumbers = new Set<number>();
 
   (existingStudents || []).forEach((student) => {
-    const match = String(student?.studentId || '').match(/^STU(\d{5})$/i);
+    const match = String(student?.studentId || '').match(/^STU(\d+)$/i);
     if (match) usedNumbers.add(parseInt(match[1], 10));
   });
 
-  for (let attempt = 0; attempt < 5000; attempt += 1) {
-    const candidate = Math.floor(10000 + Math.random() * 90000);
-    if (!usedNumbers.has(candidate)) return `STU${candidate}`;
-  }
+  const highestRegistered = usedNumbers.size > 0 ? Math.max(...usedNumbers) : 0;
+  let next = Math.max(lastIssuedStudentNumber, highestRegistered) + 1;
 
-  // Extremely unlikely fallback: scan the whole range for a free number.
-  for (let candidate = 10000; candidate <= 99999; candidate += 1) {
-    if (!usedNumbers.has(candidate)) return `STU${candidate}`;
-  }
+  while (usedNumbers.has(next)) next += 1;
 
-  return `STU${Date.now().toString().slice(-5)}`;
+  lastIssuedStudentNumber = next;
+  return `STU${String(next).padStart(5, '0')}`;
 };
 
 /**

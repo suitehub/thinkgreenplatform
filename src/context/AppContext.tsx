@@ -42,7 +42,7 @@ export interface PlanNegotiationInput {
 import {
   AppState,
   loadInitialState,
-  generateRandomStudentId,
+  generateNextStudentId,
   generateNextReceiptNumber,
   evaluateExamAccess,
   evaluateClassroomAccess,
@@ -780,7 +780,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     installmentsCount: number = 4,
     negotiationData?: PlanNegotiationInput
   ) => {
-    const generatedStuId = generateRandomStudentId(state.students);
+    const generatedStuId = generateNextStudentId(state.students);
     const uniqueRand = Math.random().toString(36).substring(2, 8);
     const internalId = `stu_${Date.now()}_${uniqueRand}`;
     const course = state.courses.find((c) => c.id === courseId);
@@ -992,7 +992,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const course = state.courses.find((c) => c.id === merged.courseId);
     const classRoom = state.classes.find((cl) => cl.id === merged.classId);
 
-    const generatedStuId = generateRandomStudentId(state.students);
+    const generatedStuId = generateNextStudentId(state.students);
     const uniqueRand = Math.random().toString(36).substring(2, 8);
     const internalId = `stu_${Date.now()}_${uniqueRand}`;
     const nowStr = new Date().toISOString().split('T')[0];
@@ -2711,10 +2711,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!alreadyExists) {
           assignedStuId = cleanId;
         } else {
-          assignedStuId = generateRandomStudentId(currentStudents);
+          assignedStuId = generateNextStudentId(currentStudents);
         }
       } else {
-        assignedStuId = generateRandomStudentId(currentStudents);
+        assignedStuId = generateNextStudentId(currentStudents);
       }
 
       const uniqueRand = Math.random().toString(36).substring(2, 7);

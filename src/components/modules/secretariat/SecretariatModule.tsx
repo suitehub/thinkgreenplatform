@@ -1059,7 +1059,7 @@ export const SecretariatModule: React.FC<SecretariatModuleProps> = ({
                   </div>
 
                   <div className="p-3 bg-emerald-50/80 text-emerald-950 rounded-xl border border-emerald-200 text-[11px] leading-relaxed">
-                    <strong>Immediate Automation:</strong> On confirmation, the system generates a random STU##### Student ID, automatically creates the student's access (Student Portal with ID + birth date) and links the class and payment plan.
+                    <strong>Immediate Automation:</strong> On confirmation, the system generates the next sequential STU##### Student ID, automatically creates the student's access (Student Portal with ID + birth date) and links the class and payment plan.
                   </div>
 
                   <div className="flex justify-between pt-4">
