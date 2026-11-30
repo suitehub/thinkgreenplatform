@@ -13,13 +13,30 @@ import {
   CheckCircle,
   ExternalLink,
 } from 'lucide-react';
-import { Student, ClassRoom, Enrollment, Assessment, Grade, Assignment, Submission, AttendanceRecord } from '../../../types';
+import { Student, ClassRoom, Enrollment, Charge, Assessment, Grade, Assignment, Submission, AttendanceRecord } from '../../../types';
 import { StudentPerformanceModal } from './StudentPerformanceModal';
+
+const chargeStatus = (charge: Charge) => String(charge.status || '').toUpperCase();
+
+const FINANCIAL_PRIORITY: Record<string, number> = {
+  OVERDUE: 0,
+  PENDING: 1,
+  NONE: 2,
+  UP_TO_DATE: 3,
+};
+
+const FINANCIAL_STYLES: Record<string, string> = {
+  OVERDUE: 'text-rose-600',
+  PENDING: 'text-amber-600',
+  UP_TO_DATE: 'text-[#075e38]',
+  NONE: 'text-slate-500',
+};
 
 interface ClassPeopleTabProps {
   selectedClass: ClassRoom;
   students: Student[];
   enrollments: Enrollment[];
+  charges: Charge[];
   assessments: Assessment[];
   grades: Grade[];
   assignments: Assignment[];
@@ -31,6 +48,7 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
   selectedClass,
   students,
   enrollments,
+  charges,
   assessments,
   grades,
   assignments,
@@ -38,7 +56,7 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
   attendanceRecords,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'name' | 'id' | 'attendance' | 'grade'>('name');
+  const [sortBy, setSortBy] = useState<'name' | 'id' | 'attendance' | 'grade' | 'payment'>('name');
   const [selectedStudentForModal, setSelectedStudentForModal] = useState<Student | null>(null);
 
   // Active enrollments for this class
@@ -84,13 +102,55 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
       const averagePercent =
         maxScoreSum > 0 ? Math.round((scoreSum / maxScoreSum) * 100) : 80;
 
+      // Financial status is read-only for teachers: the Treasury remains the
+      // only area allowed to record payments.
+      const classEnrollmentIds = new Set(
+        enrollments
+          .filter(
+            (e) =>
+              e.classId === selectedClass.id &&
+              e.status === 'ATIVA' &&
+              e.studentId === st.studentId
+          )
+          .map((e) => e.id)
+      );
+      const linkedCharges = charges.filter((c) => classEnrollmentIds.has(c.enrollmentId));
+      const activeCharges = (
+        linkedCharges.length > 0
+          ? linkedCharges
+          : charges.filter((c) => c.studentId === st.studentId)
+      ).filter((c) => chargeStatus(c) !== 'CANCELADO');
+
+      const hasOverdue = activeCharges.some((c) => chargeStatus(c) === 'EM ATRASO');
+      const hasPending = activeCharges.some((c) => chargeStatus(c) === 'PENDENTE');
+      const financialStatus = !activeCharges.length
+        ? 'NONE'
+        : hasOverdue
+        ? 'OVERDUE'
+        : hasPending
+        ? 'PENDING'
+        : 'UP_TO_DATE';
+      const financialLabel =
+        financialStatus === 'OVERDUE'
+          ? 'Overdue'
+          : financialStatus === 'PENDING'
+          ? 'Pending'
+          : financialStatus === 'UP_TO_DATE'
+          ? 'Up to date'
+          : 'No billing record';
+      const paidInstallments = activeCharges.filter((c) => chargeStatus(c) === 'PAGO').length;
+
       return {
         student: st,
         attendancePercent,
         averagePercent,
+        financialStatus,
+        financialLabel,
+        paidInstallments,
+        totalInstallments: activeCharges.length,
       };
     });
-  }, [displayedStudents, attendanceRecords, grades, selectedClass.id]);
+  }, [displayedStudents, attendanceRecords, grades, charges, enrollments, selectedClass.id]);
 
   // Apply search and sort
   const filteredStudents = enrichedStudents
@@ -106,8 +166,18 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
       if (sortBy === 'id') return a.student.id.localeCompare(b.student.id);
       if (sortBy === 'attendance') return b.attendancePercent - a.attendancePercent;
       if (sortBy === 'grade') return b.averagePercent - a.averagePercent;
+      if (sortBy === 'payment') {
+        return (
+          FINANCIAL_PRIORITY[a.financialStatus] - FINANCIAL_PRIORITY[b.financialStatus] ||
+          a.student.name.localeCompare(b.student.name)
+        );
+      }
       return 0;
     });
+
+  const studentsNeedingAttention = enrichedStudents.filter(
+    (item) => item.financialStatus === 'OVERDUE' || item.financialStatus === 'PENDING'
+  ).length;
 
   return (
     <div className="space-y-8">
@@ -174,7 +244,7 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Click any student to open the full breakdown of grades, assessments and attendance.
+              Payment status is read-only. Click any student for grades, assessments and attendance.
             </p>
           </div>
 
@@ -182,6 +252,11 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
             <span className="text-xs font-extrabold text-[#075e38] bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
               {enrichedStudents.length} students
             </span>
+            {studentsNeedingAttention > 0 && (
+              <span className="text-xs font-extrabold text-amber-700 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200">
+                {studentsNeedingAttention} need attention
+              </span>
+            )}
           </div>
         </div>
 
@@ -209,13 +284,23 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
               <option value="id">Student ID</option>
               <option value="grade">Highest Average</option>
               <option value="attendance">Highest Attendance</option>
+              <option value="payment">Payment Issues First</option>
             </select>
           </div>
         </div>
 
         {/* Students table / list */}
         <div className="divide-y divide-slate-100">
-          {filteredStudents.map(({ student, attendancePercent, averagePercent }) => (
+          {filteredStudents.map(
+            ({
+              student,
+              attendancePercent,
+              averagePercent,
+              financialStatus,
+              financialLabel,
+              paidInstallments,
+              totalInstallments,
+            }) => (
             <div
               key={student.id}
               onClick={() => setSelectedStudentForModal(student)}
@@ -274,6 +359,21 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
                   </span>
                 </div>
 
+                {/* Payment (read-only, set by the Treasury) */}
+                <div className="text-right min-w-[92px]">
+                  <span className="text-[10px] font-bold text-slate-400 block uppercase">
+                    Payment
+                  </span>
+                  <span className={`text-xs font-bold ${FINANCIAL_STYLES[financialStatus]}`}>
+                    {financialLabel}
+                  </span>
+                  {totalInstallments > 0 && (
+                    <span className="block text-[10px] text-slate-400">
+                      {paidInstallments}/{totalInstallments} paid
+                    </span>
+                  )}
+                </div>
+
                 <div className="flex items-center gap-1.5 pl-2">
                   <span className="text-xs font-bold text-[#075e38] bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 group-hover:bg-[#075e38] group-hover:text-white transition-all flex items-center gap-1.5">
                     <Eye className="w-3.5 h-3.5" />
@@ -282,7 +382,8 @@ export const ClassPeopleTab: React.FC<ClassPeopleTabProps> = ({
                 </div>
               </div>
             </div>
-          ))}
+            ),
+          )}
 
           {filteredStudents.length === 0 && (
             <div className="py-12 text-center text-slate-400 space-y-1">

@@ -1229,6 +1229,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                 selectedClass={selectedClass}
                 students={state.students}
                 enrollments={state.enrollments}
+                charges={state.charges}
                 assessments={state.assessments.filter((a) => a.classId === selectedClass.id)}
                 grades={state.grades}
                 assignments={state.assignments.filter((a) => a.classId === selectedClass.id)}
