@@ -383,7 +383,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const isOwner = OWNER_EMAILS.includes(email);
     const users = stateRef.current.users;
-    let existing = users.find((u) => u.email.toLowerCase() === email);
+    const emailMatches = users.filter((u) => u.email.toLowerCase() === email);
+    // A person can have an old inactive student record and a newer staff record
+    // with the same e-mail. Always prefer the active/staff one.
+    let existing =
+      emailMatches.find((u) => u.googleUid === firebaseUser.uid) ||
+      emailMatches.find((u) => u.status !== 'INACTIVE') ||
+      emailMatches[0];
 
     // Legacy owner records used a different e-mail; bind them to the owner Google account.
     if (!existing && isOwner) {
@@ -582,9 +588,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setState((prev) => ({ ...prev, users }));
 
       const email = (firebaseUser.email || '').trim().toLowerCase();
-      let found = users.find(
+      const matches = users.filter(
         (u) => u.email.toLowerCase() === email || u.googleUid === firebaseUser.uid
       );
+      let found =
+        matches.find(
+          (u) => u.googleUid === firebaseUser.uid && u.status !== 'INACTIVE'
+        ) ||
+        matches.find((u) => u.status !== 'INACTIVE') ||
+        matches[0];
       if (!found && OWNER_EMAILS.includes(email)) {
         found = users.find(isSuperAdminUser);
       }
