@@ -43,10 +43,9 @@ export const STANDARD_COURSES: Course[] = [
   {
     id: 'course_eng',
     code: 'ENG-100',
-    name: 'General English Course',
+    name: 'English Course',
     category: 'ENGLISH',
-    description:
-      'Intensive, conversation-based English program with a communicative methodology divided into 3 levels (Children, Teenagers and Adults).',
+    description: 'For children, teenagers and adults.',
     color: '#7C3AED',
     totalCourseAmount: 1800,
     defaultInstallmentsCount: 3,
@@ -72,7 +71,7 @@ export const STANDARD_COURSES: Course[] = [
   {
     id: 'course_football',
     code: 'SPO-300',
-    name: 'Think Green Football Academy',
+    name: 'Think Green Soccer Academy',
     category: 'FOOTBALL',
     description:
       'High-performance football training, tactical discipline, physical health and teamwork.',
@@ -86,7 +85,7 @@ export const STANDARD_COURSES: Course[] = [
   {
     id: 'course_women_fit',
     code: 'FIT-400',
-    name: "Women's Gym & Training",
+    name: "Women's Fitness & Gym",
     category: 'WOMENS_FITNESS',
     description:
       "Exclusive program for functional strengthening, aerobic conditioning and women's community well-being.",
