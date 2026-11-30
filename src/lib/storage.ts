@@ -189,13 +189,15 @@ export const loadInitialState = (remote?: Partial<AppState> | null): AppState =>
   };
 };
 
+/** The new sequential RA starts at 1575, as requested by the Secretariat. */
+const STUDENT_ID_SEQUENCE_START = 1575;
+
 /** Last number issued in this browser session, to avoid reuse on quick consecutive registrations. */
-let lastIssuedStudentNumber = 0;
+let lastIssuedStudentNumber = STUDENT_ID_SEQUENCE_START - 1;
 
 /**
  * Generates the next sequential Student ID in the permanent STU00000 pattern.
- * It starts from the highest RA already registered (plus one), never from a
- * random number and never from a gap below the current highest number.
+ * The sequence starts at 1575 and skips only numbers that are already in use.
  */
 export const generateNextStudentId = (existingStudents: Student[]): string => {
   const usedNumbers = new Set<number>();
@@ -205,8 +207,7 @@ export const generateNextStudentId = (existingStudents: Student[]): string => {
     if (match) usedNumbers.add(parseInt(match[1], 10));
   });
 
-  const highestRegistered = usedNumbers.size > 0 ? Math.max(...usedNumbers) : 0;
-  let next = Math.max(lastIssuedStudentNumber, highestRegistered) + 1;
+  let next = Math.max(lastIssuedStudentNumber + 1, STUDENT_ID_SEQUENCE_START);
 
   while (usedNumbers.has(next)) next += 1;
 
