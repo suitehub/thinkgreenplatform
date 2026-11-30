@@ -40,6 +40,7 @@ import {
   ChevronRight,
   KeyRound,
   Copy,
+  Pencil,
 } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
 import { Student, StudentDocument, Enrollment, Charge, Assessment, Grade, AttendanceRecord, PaymentReceipt } from '../../../types';
@@ -55,6 +56,40 @@ interface StudentDossierModalProps {
 
 type DossierTab = 'personal' | 'academic' | 'financial' | 'documents' | 'plural_timeline';
 
+interface PersonalEditForm {
+  name: string;
+  level: string;
+  startDate: string;
+  nationalId: string;
+  birthDate: string;
+  gender: string;
+  phone: string;
+  email: string;
+  city: string;
+  address: string;
+  guardianName: string;
+  guardianPhone: string;
+}
+
+const emptyPersonalForm: PersonalEditForm = {
+  name: '',
+  level: '',
+  startDate: '',
+  nationalId: '',
+  birthDate: '',
+  gender: '',
+  phone: '',
+  email: '',
+  city: '',
+  address: '',
+  guardianName: '',
+  guardianPhone: '',
+};
+
+/** Excel shortens long IDs to values such as "3,11012E+13". */
+const isExcelAbbreviatedId = (value?: string): boolean =>
+  /^\d+[.,]\d+E[+-]?\d+$/i.test((value || '').trim());
+
 export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
   student,
   isOpen,
@@ -66,6 +101,7 @@ export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
     currentUser,
     updateStudent,
     updateEnrollmentStatus,
+    deleteEnrollment,
     addStudentDocument,
     deleteStudentDocument,
     checkClassroomAccess,
@@ -76,6 +112,11 @@ export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [internalNotes, setInternalNotes] = useState('');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
+
+  // Personal data edit form
+  const [isEditingPersonal, setIsEditingPersonal] = useState(false);
+  const [personalForm, setPersonalForm] = useState<PersonalEditForm>(emptyPersonalForm);
+  const [enrollmentToRemove, setEnrollmentToRemove] = useState<Enrollment | null>(null);
 
   // Upload Document State
   const [showUploadForm, setShowUploadForm] = useState(false);
@@ -95,6 +136,22 @@ export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
   React.useEffect(() => {
     if (student) {
       setInternalNotes(student.notes || '');
+      setPersonalForm({
+        name: student.name || '',
+        level: student.level || '',
+        startDate: student.startDate || '',
+        nationalId: student.rg || student.nationalId || '',
+        birthDate: student.birthDate || '',
+        gender: student.gender || '',
+        phone: student.phone || '',
+        email: student.email || '',
+        city: student.city || '',
+        address: student.address || '',
+        guardianName: student.guardianName || '',
+        guardianPhone: student.guardianPhone || '',
+      });
+      setIsEditingPersonal(false);
+      setEnrollmentToRemove(null);
     }
   }, [student]);
 
@@ -233,6 +290,9 @@ export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
   };
 
   const studentAge = calculateAge(student.birthDate);
+  const nationalIdValue = activeStudent.rg || activeStudent.nationalId || '';
+  const nationalIdIsAbbreviated =
+    isExcelAbbreviatedId(nationalIdValue) || nationalIdValue.trim() === '0';
 
   // Handle Save Internal Notes
   const handleSaveNotes = () => {
@@ -242,6 +302,59 @@ export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
       setIsSavingNotes(false);
       setIsEditingNotes(false);
     }, 400);
+  };
+
+  const handleSavePersonal = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const cleanNationalId = personalForm.nationalId.trim();
+    const nextAge = calculateAge(personalForm.birthDate);
+
+    updateStudent(activeStudent.studentId, {
+      name: personalForm.name.trim() || activeStudent.name,
+      level: personalForm.level.trim(),
+      startDate: personalForm.startDate.trim(),
+      nationalId: cleanNationalId,
+      rg: cleanNationalId,
+      birthDate: personalForm.birthDate.trim(),
+      gender: personalForm.gender.trim(),
+      phone: personalForm.phone.trim(),
+      email: personalForm.email.trim(),
+      city: personalForm.city.trim(),
+      address: personalForm.address.trim(),
+      guardianName: personalForm.guardianName.trim(),
+      guardianPhone: personalForm.guardianPhone.trim(),
+      age: nextAge || undefined,
+    });
+
+    setIsEditingPersonal(false);
+  };
+
+  const handleRemoveEnrollment = () => {
+    if (!enrollmentToRemove) return;
+    deleteEnrollment(enrollmentToRemove.id);
+    setEnrollmentToRemove(null);
+  };
+
+  const updatePersonal = (field: keyof PersonalEditForm, value: string) =>
+    setPersonalForm((prev) => ({ ...prev, [field]: value }));
+
+  const cancelPersonalEdit = () => {
+    setPersonalForm({
+      name: activeStudent.name || '',
+      level: activeStudent.level || '',
+      startDate: activeStudent.startDate || '',
+      nationalId: activeStudent.rg || activeStudent.nationalId || '',
+      birthDate: activeStudent.birthDate || '',
+      gender: activeStudent.gender || '',
+      phone: activeStudent.phone || '',
+      email: activeStudent.email || '',
+      city: activeStudent.city || '',
+      address: activeStudent.address || '',
+      guardianName: activeStudent.guardianName || '',
+      guardianPhone: activeStudent.guardianPhone || '',
+    });
+    setIsEditingPersonal(false);
   };
 
   // Handle Status Change (Only ATIVO and INATIVO)
@@ -495,12 +608,202 @@ export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
           {/* ========================================================= */}
           {activeTab === 'personal' && (
             <div className="space-y-6">
+              {isEditingPersonal && (
+                <form
+                  onSubmit={handleSavePersonal}
+                  className="bg-white p-5 rounded-2xl border border-slate-300 shadow-2xs space-y-4"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                    <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                      <Pencil className="w-4 h-4 text-slate-700" />
+                      Edit Personal Data
+                    </h3>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={cancelPersonalEdit}
+                        className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-3 py-2 bg-[#075e38] hover:bg-[#064e2e] text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+                      >
+                        Save Changes
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Full Name</span>
+                      <input
+                        type="text"
+                        value={personalForm.name}
+                        onChange={(e) => updatePersonal('name', e.target.value)}
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                        required
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Student ID</span>
+                      <input
+                        type="text"
+                        value={activeStudent.studentId}
+                        disabled
+                        className="mt-1 w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-500 font-mono"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Academic Level</span>
+                      <input
+                        type="text"
+                        value={personalForm.level}
+                        onChange={(e) => updatePersonal('level', e.target.value)}
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Start Date</span>
+                      <input
+                        type="text"
+                        value={personalForm.startDate}
+                        onChange={(e) => updatePersonal('startDate', e.target.value)}
+                        placeholder="YYYY-MM-DD or DD/MM/YYYY"
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">
+                        ID Number (National ID / Passport)
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={personalForm.nationalId}
+                        onChange={(e) => updatePersonal('nationalId', e.target.value)}
+                        placeholder="Enter the full 14-digit ID"
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Birth Date</span>
+                      <input
+                        type="text"
+                        value={personalForm.birthDate}
+                        onChange={(e) => updatePersonal('birthDate', e.target.value)}
+                        placeholder="YYYY-MM-DD or DD/MM/YYYY"
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Gender</span>
+                      <input
+                        type="text"
+                        value={personalForm.gender}
+                        onChange={(e) => updatePersonal('gender', e.target.value)}
+                        placeholder="Female / Male"
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Primary Phone</span>
+                      <input
+                        type="text"
+                        value={personalForm.phone}
+                        onChange={(e) => updatePersonal('phone', e.target.value)}
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Email Address</span>
+                      <input
+                        type="email"
+                        value={personalForm.email}
+                        onChange={(e) => updatePersonal('email', e.target.value)}
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">City / Province</span>
+                      <input
+                        type="text"
+                        value={personalForm.city}
+                        onChange={(e) => updatePersonal('city', e.target.value)}
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Legal Guardian Name</span>
+                      <input
+                        type="text"
+                        value={personalForm.guardianName}
+                        onChange={(e) => updatePersonal('guardianName', e.target.value)}
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="text-slate-500 text-[11px] font-semibold">Guardian Phone</span>
+                      <input
+                        type="text"
+                        value={personalForm.guardianPhone}
+                        onChange={(e) => updatePersonal('guardianPhone', e.target.value)}
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+
+                    <label className="block sm:col-span-2 lg:col-span-3">
+                      <span className="text-slate-500 text-[11px] font-semibold">Full Residential Address</span>
+                      <textarea
+                        rows={2}
+                        value={personalForm.address}
+                        onChange={(e) => updatePersonal('address', e.target.value)}
+                        className="mt-1 w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-slate-400 focus:outline-hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {(isExcelAbbreviatedId(personalForm.nationalId) ||
+                    personalForm.nationalId.trim() === '0') && (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2 text-[11px] text-amber-900">
+                      <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                      <p>
+                        This ID came from Excel abbreviated (for example, <span className="font-mono">3,11012E+13</span>).
+                        The missing digits cannot be recovered automatically. Enter the full 14-digit number to fix the record.
+                      </p>
+                    </div>
+                  )}
+                </form>
+              )}
+
+              <div className={isEditingPersonal ? 'hidden' : 'space-y-6'}>
               {/* Section 1: Civil Identification Information */}
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-                <h3 className="font-bold text-slate-900 text-sm mb-4 flex items-center gap-2">
-                  <User className="w-4 h-4 text-slate-700" />
-                  Civil Identification & Personal Record
-                </h3>
+                <div className="flex items-center justify-between gap-3 mb-4">
+                  <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <User className="w-4 h-4 text-slate-700" />
+                    Civil Identification & Personal Record
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingPersonal(true)}
+                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-lg transition-colors flex items-center gap-1 border border-slate-200 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Edit Personal Data
+                  </button>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
@@ -523,9 +826,25 @@ export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
                     <p className="font-mono font-bold text-slate-900 text-sm mt-0.5">{student.startDate || '01/08/2026'}</p>
                   </div>
 
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                  <div
+                    className={`p-3 rounded-xl border ${
+                      nationalIdIsAbbreviated
+                        ? 'bg-amber-50 border-amber-200'
+                        : 'bg-slate-50 border-slate-100'
+                    }`}
+                  >
                     <span className="text-slate-400 text-[11px] block">ID Number (National ID / Passport)</span>
-                    <p className="font-mono font-bold text-slate-900 text-sm mt-0.5">{student.rg || student.nationalId || 'Not provided'}</p>
+                    <p className="font-mono font-bold text-slate-900 text-sm mt-0.5">
+                      {nationalIdValue && nationalIdValue.trim() !== '0'
+                        ? nationalIdValue
+                        : 'Not provided'}
+                    </p>
+                    {nationalIdIsAbbreviated && (
+                      <p className="text-[10px] text-amber-800 mt-1 leading-relaxed">
+                        This ID is abbreviated or missing. Use <strong>Edit Personal Data</strong> to
+                        enter the full 14-digit number.
+                      </p>
+                    )}
                   </div>
 
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
@@ -735,6 +1054,7 @@ export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
                   </div>
                 )}
               </div>
+              </div>
             </div>
           )}
 
@@ -848,30 +1168,74 @@ export const StudentDossierModal: React.FC<StudentDossierModalProps> = ({
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between">
+                        <div className="pt-2 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <span className="text-[11px] text-slate-500 font-medium">
                             Plan: {enr.paymentPlan.installmentsCount}x of EGP {enr.paymentPlan.installmentAmount}
                           </span>
-                          <button
-                            onClick={() =>
-                              updateEnrollmentStatus(
-                                enr.id,
-                                enr.status === 'ATIVA' ? 'BLOQUEADA' : 'ATIVA'
-                              )
-                            }
-                            className={`text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors cursor-pointer border ${
-                              enr.status === 'ATIVA'
-                                ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200'
-                                : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
-                            }`}
-                          >
-                            {enr.status === 'ATIVA' ? 'Suspend Enrollment' : 'Reactivate Enrollment'}
-                          </button>
+                          <div className="flex items-center gap-1.5 self-end sm:self-center">
+                            <button
+                              onClick={() =>
+                                updateEnrollmentStatus(
+                                  enr.id,
+                                  enr.status === 'ATIVA' ? 'BLOQUEADA' : 'ATIVA'
+                                )
+                              }
+                              className={`text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors cursor-pointer border ${
+                                enr.status === 'ATIVA'
+                                  ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200'
+                                  : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
+                              }`}
+                            >
+                              {enr.status === 'ATIVA' ? 'Suspend Enrollment' : 'Reactivate Enrollment'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEnrollmentToRemove(enr)}
+                              className="text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors cursor-pointer border text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200 flex items-center gap-1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Remove
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
                   })}
                 </div>
+
+                {enrollmentToRemove && (
+                  <div className="mt-4 p-4 bg-rose-50 border border-rose-200 rounded-2xl space-y-3">
+                    <div className="flex items-start gap-2 text-rose-900">
+                      <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold text-xs">Remove enrollment from academic history?</p>
+                        <p className="text-[11px] mt-0.5">
+                          {enrollmentToRemove.studentName} — {enrollmentToRemove.courseName} /{' '}
+                          {enrollmentToRemove.className}
+                        </p>
+                        <p className="text-[11px] mt-1">
+                          Unpaid charges from this enrollment will also be removed. Paid receipts are
+                          preserved for the financial history.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEnrollmentToRemove(null)}
+                        className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-lg border border-slate-200 transition-colors cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRemoveEnrollment}
+                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer"
+                      >
+                        Remove Enrollment
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Assessment & Grade Report */}

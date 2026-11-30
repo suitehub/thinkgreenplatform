@@ -131,6 +131,7 @@ interface AppContextType {
     }
   ) => void;
   updateEnrollmentStatus: (enrollmentId: string, status: Enrollment['status']) => void;
+  deleteEnrollment: (enrollmentId: string) => void;
   addStudentDocument: (studentId: string, doc: Omit<StudentDocument, 'id' | 'uploadedAt' | 'uploadedBy'>) => StudentDocument;
   deleteStudentDocument: (studentId: string, docId: string) => void;
 
@@ -1379,13 +1380,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
    */
   const updateStudent = (studentId: string, data: Partial<Student>) => {
     setState((prev) => {
+      const target = prev.students.find(
+        (s) => s.id === studentId || s.studentId === studentId
+      );
+      const targetStuId = target?.studentId || studentId;
+      const nextName =
+        typeof data.name === 'string' && data.name.trim() ? data.name : undefined;
+
       const updatedStudents = prev.students.map((s) => {
         if (s.id === studentId || s.studentId === studentId) {
           return { ...s, ...data };
         }
         return s;
       });
-      return { ...prev, students: updatedStudents };
+
+      // Keep the linked portal account and academic/financial records in sync
+      // when personal data changes.
+      const updatedUsers = prev.users.map((u) => {
+        if (u.studentId !== targetStuId) return u;
+        return {
+          ...u,
+          ...(nextName ? { name: nextName } : {}),
+          ...(data.email !== undefined ? { email: data.email } : {}),
+          ...(data.phone !== undefined ? { phone: data.phone } : {}),
+        };
+      });
+
+      return {
+        ...prev,
+        students: updatedStudents,
+        users: updatedUsers,
+        enrollments: nextName
+          ? prev.enrollments.map((e) =>
+              e.studentId === targetStuId ? { ...e, studentName: nextName } : e
+            )
+          : prev.enrollments,
+        charges: nextName
+          ? prev.charges.map((c) =>
+              c.studentId === targetStuId ? { ...c, studentName: nextName } : c
+            )
+          : prev.charges,
+        receipts: nextName
+          ? prev.receipts.map((r) =>
+              r.studentId === targetStuId ? { ...r, studentName: nextName } : r
+            )
+          : prev.receipts,
+      };
     });
     logAudit('SECRETARIAT', 'ATUALIZAR_ALUNO', 'Student', studentId, 'Previous Data', JSON.stringify(data));
   };
@@ -1593,6 +1633,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       enrollments: prev.enrollments.map((e) => (e.id === enrollmentId ? { ...e, status } : e)),
     }));
     logAudit('SECRETARIAT', 'STATUS_MATRICULA', 'Enrollment', enrollmentId, undefined, status);
+  };
+
+  /**
+   * Removes an enrollment created by mistake from the student's academic life.
+   * Unpaid charges from that enrollment are removed with it; paid receipts are
+   * kept intact for the financial history.
+   */
+  const deleteEnrollment = (enrollmentId: string) => {
+    const enrollment = state.enrollments.find((e) => e.id === enrollmentId);
+    if (!enrollment) return;
+
+    setState((prev) => ({
+      ...prev,
+      enrollments: prev.enrollments.filter((e) => e.id !== enrollmentId),
+      charges: prev.charges.filter(
+        (c) => !(c.enrollmentId === enrollmentId && c.status !== 'PAGO')
+      ),
+    }));
+
+    logAudit(
+      'SECRETARIAT',
+      'EXCLUIR_MATRICULA',
+      'Enrollment',
+      enrollmentId,
+      `${enrollment.studentName} - ${enrollment.courseName} (${enrollment.className})`,
+      'Enrollment removed from academic history',
+      `Enrollment of ${enrollment.studentName} in ${enrollment.className} removed by the Secretariat.`
+    );
   };
 
   const addStudentDocument = (
@@ -2956,6 +3024,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addEnrollmentToStudent,
       renegotiateEnrollmentPlan,
       updateEnrollmentStatus,
+      deleteEnrollment,
       addStudentDocument,
       deleteStudentDocument,
       registerPayment,
